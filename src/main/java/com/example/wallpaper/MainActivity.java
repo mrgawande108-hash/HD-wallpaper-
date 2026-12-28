@@ -17,7 +17,7 @@ import org.json.*;
 public class MainActivity extends Activity {
     static final String REPO = "mrgawande108-hash/HD-wallpaper-";
     static final String FOLDER = "src/main/assets/";
-    static final String FORM = ""; // Google Form ka link yahan aayega
+        static final String FORM = "https://docs.google.com/forms/d/e/1FAIpQLSduUnjT99BZjW5f2cgp32IZLxO3bJPsQGtq51omN78ccZrfCA/viewform";
 
     final ExecutorService pool = Executors.newFixedThreadPool(3);
     final Map<String, List<String[]>> sections = new TreeMap<>();
