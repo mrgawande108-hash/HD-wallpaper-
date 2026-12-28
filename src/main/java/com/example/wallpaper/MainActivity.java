@@ -12,41 +12,83 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout list = column();
         try {
-            for (String name : getAssets().list("")) {
-                String n = name.toLowerCase();
-                if (!(n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))) continue;
+            for (String folder : getAssets().list("")) {
+                if (!hasPhoto(folder)) continue;
+                Button b = new Button(this);
+                b.setText(folder.replace('_', ' '));
+                b.setTextSize(22);
+                b.setOnClickListener(x -> section(folder));
+                list.addView(b, new LinearLayout.LayoutParams(-1, 250));
+            }
+        } catch (IOException e) {
+            toast("Sections load nahi hue");
+        }
+        setContentView(scroll(list));
+    }
+
+    boolean isPhoto(String name) {
+        String n = name.toLowerCase();
+        return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png");
+    }
+
+    boolean hasPhoto(String folder) throws IOException {
+        for (String f : getAssets().list(folder)) if (isPhoto(f)) return true;
+        return false;
+    }
+
+    LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    ScrollView scroll(View v) {
+        ScrollView s = new ScrollView(this);
+        s.addView(v);
+        return s;
+    }
+
+    Dialog screen(View v) {
+        Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        d.setContentView(v);
+        d.show();
+        return d;
+    }
+
+    void section(String folder) {
+        LinearLayout list = column();
+        try {
+            for (String f : getAssets().list(folder)) {
+                if (!isPhoto(f)) continue;
+                String path = folder + "/" + f;
                 ImageView v = new ImageView(this);
-                v.setImageBitmap(load(name, 600));
+                v.setImageBitmap(load(path, 600));
                 v.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 v.setPadding(8, 8, 8, 8);
-                v.setOnClickListener(x -> open(name));
+                v.setOnClickListener(x -> open(path));
                 list.addView(v, new LinearLayout.LayoutParams(-1, 700));
             }
+            screen(scroll(list));
         } catch (IOException e) {
             toast("Photos load nahi hui");
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
-        setContentView(scroll);
     }
 
-    Bitmap load(String name, int width) throws IOException {
+    Bitmap load(String path, int width) throws IOException {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
-        try (InputStream in = getAssets().open(name)) { BitmapFactory.decodeStream(in, null, o); }
+        try (InputStream in = getAssets().open(path)) { BitmapFactory.decodeStream(in, null, o); }
         o.inSampleSize = 1;
         while (o.outWidth / (o.inSampleSize * 2) >= width) o.inSampleSize *= 2;
         o.inJustDecodeBounds = false;
-        try (InputStream in = getAssets().open(name)) { return BitmapFactory.decodeStream(in, null, o); }
+        try (InputStream in = getAssets().open(path)) { return BitmapFactory.decodeStream(in, null, o); }
     }
 
-    void open(String name) {
+    void open(String path) {
         try {
-            Bitmap photo = load(name, 1080);
-            Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+            Bitmap photo = load(path, 1080);
             FrameLayout frame = new FrameLayout(this);
             ImageView v = new ImageView(this);
             v.setImageBitmap(photo);
@@ -56,8 +98,7 @@ public class MainActivity extends Activity {
             b.setText("Wallpaper lagayein");
             b.setOnClickListener(x -> set(photo));
             frame.addView(b, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-            d.setContentView(frame);
-            d.show();
+            screen(frame);
         } catch (IOException e) {
             toast("Photo nahi khuli");
         }
