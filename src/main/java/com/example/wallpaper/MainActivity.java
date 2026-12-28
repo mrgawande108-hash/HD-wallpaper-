@@ -1,107 +1,133 @@
 package com.example.wallpaper;
 
 import android.app.*;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.graphics.*;
 import android.util.DisplayMetrics;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import java.net.URL;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
 
 public class MainActivity extends Activity {
+    static final String REPO = "mrgawande108-hash/HD-wallpaper-";
+    static final String FOLDER = "src/main/assets/";
+    static final String FORM = ""; // Google Form ka link yahan aayega
+
+    final ExecutorService pool = Executors.newFixedThreadPool(3);
+    final Map<String, List<String[]>> sections = new TreeMap<>();
+    LinearLayout home;
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout list = column();
-        try {
-            for (String folder : getAssets().list("")) {
-                if (!hasPhoto(folder)) continue;
-                Button b = new Button(this);
-                b.setText(folder.replace('_', ' '));
-                b.setTextSize(22);
-                b.setOnClickListener(x -> section(folder));
-                list.addView(b, new LinearLayout.LayoutParams(-1, 250));
+        home = column();
+        setContentView(scroll(home));
+        refresh();
+    }
+
+    void refresh() {
+        home.removeAllViews();
+        button(home, "⚙ Settings", v -> settings());
+        TextView wait = new TextView(this);
+        wait.setText("Load ho raha hai...");
+        home.addView(wait);
+        pool.execute(() -> {
+            File saved = new File(getFilesDir(), "list.json");
+            try {
+                download("https://api.github.com/repos/" + REPO + "/git/trees/main?recursive=1", saved);
+            } catch (IOException e) {
+                // internet na ho to purani list chalegi
             }
-        } catch (IOException e) {
-            toast("Sections load nahi hue");
-        }
-        setContentView(scroll(list));
-    }
-
-    boolean isPhoto(String name) {
-        String n = name.toLowerCase();
-        return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png");
-    }
-
-    boolean hasPhoto(String folder) throws IOException {
-        for (String f : getAssets().list(folder)) if (isPhoto(f)) return true;
-        return false;
-    }
-
-    LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    ScrollView scroll(View v) {
-        ScrollView s = new ScrollView(this);
-        s.addView(v);
-        return s;
-    }
-
-    Dialog screen(View v) {
-        Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        d.setContentView(v);
-        d.show();
-        return d;
-    }
-
-    void section(String folder) {
-        LinearLayout list = column();
-        try {
-            for (String f : getAssets().list(folder)) {
-                if (!isPhoto(f)) continue;
-                String path = folder + "/" + f;
-                ImageView v = new ImageView(this);
-                v.setImageBitmap(load(path, 600));
-                v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                v.setPadding(8, 8, 8, 8);
-                v.setOnClickListener(x -> open(path));
-                list.addView(v, new LinearLayout.LayoutParams(-1, 700));
+            try (Scanner s = new Scanner(saved, "UTF-8")) {
+                JSONArray tree = new JSONObject(s.useDelimiter("\\A").next()).getJSONArray("tree");
+                Map<String, List<String[]>> found = new TreeMap<>();
+                for (int i = 0; i < tree.length(); i++) {
+                    JSONObject item = tree.getJSONObject(i);
+                    String path = item.getString("path");
+                    String low = path.toLowerCase();
+                    if (!path.startsWith(FOLDER) || !(low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png"))) continue;
+                    String rest = path.substring(FOLDER.length());
+                    int cut = rest.indexOf('/');
+                    String name = cut < 0 ? "Aur Photos" : rest.substring(0, cut).replace('_', ' ');
+                    if (!found.containsKey(name)) found.put(name, new ArrayList<>());
+                    found.get(name).add(new String[]{path, item.getString("sha")});
+                }
+                runOnUiThread(() -> {
+                    sections.clear();
+                    sections.putAll(found);
+                    home.removeView(wait);
+                    for (String name : sections.keySet()) button(home, name, v -> section(name));
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> wait.setText("Load nahi hua. Internet check karein."));
             }
-            screen(scroll(list));
-        } catch (IOException e) {
-            toast("Photos load nahi hui");
+        });
+    }
+
+    void download(String link, File to) throws IOException {
+        File temp = File.createTempFile("dl", null, getCacheDir());
+        try (InputStream in = new URL(link).openStream(); OutputStream out = new FileOutputStream(temp)) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
         }
+        if (!temp.renameTo(to)) throw new IOException();
     }
 
-    Bitmap load(String path, int width) throws IOException {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        try (InputStream in = getAssets().open(path)) { BitmapFactory.decodeStream(in, null, o); }
-        o.inSampleSize = 1;
-        while (o.outWidth / (o.inSampleSize * 2) >= width) o.inSampleSize *= 2;
-        o.inJustDecodeBounds = false;
-        try (InputStream in = getAssets().open(path)) { return BitmapFactory.decodeStream(in, null, o); }
+    interface Done { void use(Bitmap b); }
+
+    void photo(String[] item, int width, Done done) {
+        pool.execute(() -> {
+            try {
+                File file = new File(getCacheDir(), item[1]);
+                if (!file.exists())
+                    download("https://raw.githubusercontent.com/" + REPO + "/main/" + Uri.encode(item[0], "/"), file);
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(file.getPath(), o);
+                o.inSampleSize = 1;
+                while (o.outWidth / (o.inSampleSize * 2) >= width) o.inSampleSize *= 2;
+                o.inJustDecodeBounds = false;
+                Bitmap b = BitmapFactory.decodeFile(file.getPath(), o);
+                if (b != null) runOnUiThread(() -> done.use(b));
+            } catch (IOException e) {
+                runOnUiThread(() -> toast("Photo load nahi hui"));
+            }
+        });
     }
 
-    void open(String path) {
-        try {
-            Bitmap photo = load(path, 1080);
+    void section(String name) {
+        LinearLayout list = column();
+        for (String[] item : sections.get(name)) {
+            ImageView v = new ImageView(this);
+            v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            v.setPadding(8, 8, 8, 8);
+            v.setOnClickListener(x -> open(item));
+            list.addView(v, new LinearLayout.LayoutParams(-1, 700));
+            photo(item, 400, v::setImageBitmap);
+        }
+        screen(scroll(list));
+    }
+
+    void open(String[] item) {
+        photo(item, 1080, b -> {
             FrameLayout frame = new FrameLayout(this);
             ImageView v = new ImageView(this);
-            v.setImageBitmap(photo);
+            v.setImageBitmap(b);
             v.setScaleType(ImageView.ScaleType.CENTER_CROP);
             frame.addView(v);
-            Button b = new Button(this);
-            b.setText("Wallpaper lagayein");
-            b.setOnClickListener(x -> set(photo));
-            frame.addView(b, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+            Button set = new Button(this);
+            set.setText("Wallpaper lagayein");
+            set.setOnClickListener(x -> set(b));
+            frame.addView(set, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
             screen(frame);
-        } catch (IOException e) {
-            toast("Photo nahi khuli");
-        }
+        });
     }
 
     void set(Bitmap p) {
@@ -117,6 +143,42 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             toast("Wallpaper nahi laga");
         }
+    }
+
+    void settings() {
+        String[] options = {"Nayi photos check karein", "Feedback bhejein", "App ke baare mein"};
+        new AlertDialog.Builder(this).setTitle("Settings").setItems(options, (d, i) -> {
+            if (i == 0) refresh();
+            else if (i == 2) toast("HD Wallpaper - Shubham G");
+            else if (FORM.isEmpty()) toast("Feedback jaldi aayega");
+            else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(FORM)));
+        }).show();
+    }
+
+    LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    ScrollView scroll(View v) {
+        ScrollView s = new ScrollView(this);
+        s.addView(v);
+        return s;
+    }
+
+    void screen(View v) {
+        Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        d.setContentView(v);
+        d.show();
+    }
+
+    void button(LinearLayout parent, String text, View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(20);
+        b.setOnClickListener(click);
+        parent.addView(b, new LinearLayout.LayoutParams(-1, 200));
     }
 
     void toast(String s) {
