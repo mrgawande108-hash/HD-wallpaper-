@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="Mere Wallpaper"
+    <application android:icon="@drawable/logo" android:label="HD Wallpaper"
         android:theme="@android:style/Theme.Black.NoTitleBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
