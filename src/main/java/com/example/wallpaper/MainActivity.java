@@ -25,7 +25,25 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
-        super.onCreate(state);
+        super.onCreate(state);        File log = new File(getFilesDir(), "crash.txt");
+        if (log.exists()) {
+            TextView t = new TextView(this);
+            try (Scanner s = new Scanner(log)) {
+                t.setText(s.useDelimiter("\\A").next());
+            } catch (Exception e) {
+                t.setText("Error file nahi padhi gayi");
+            }
+            log.delete();
+            setContentView(scroll(t));
+            return;
+        }
+        Thread.setDefaultUncaughtExceptionHandler((th, e) -> {
+            try (PrintStream p = new PrintStream(log)) {
+                e.printStackTrace(p);
+            } catch (IOException x) {
+            }
+            System.exit(1);
+        });
         home = column();
         setContentView(scroll(home));
         refresh();
