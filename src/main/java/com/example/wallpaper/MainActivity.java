@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     }
 
     void download(String link, File to) throws IOException {
-        File temp = File.createTempFile("dl", null, getCacheDir());
+        File temp = File.createTempFile("temp", null, getCacheDir());
         try (InputStream in = new URL(link).openStream(); OutputStream out = new FileOutputStream(temp)) {
             byte[] buffer = new byte[8192];
             int n;
