@@ -120,34 +120,45 @@ public class MainActivity extends Activity {
         });
     }
 
-    void section(String name) {
-        LinearLayout list = column();
-        for (String[] item : sections.get(name)) {
-            ImageView v = new ImageView(this);
-            v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            v.setPadding(8, 8, 8, 8);
-            v.setOnClickListener(x -> open(item));
-            list.addView(v, new LinearLayout.LayoutParams(-1, 700));
-            photo(item, 400, v::setImageBitmap);
+        void section(String name) {
+        List<String[]> items = sections.get(name);
+        FrameLayout frame = new FrameLayout(this);
+        ImageView v = new ImageView(this);
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        frame.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER);
+        frame.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        final int[] index = {0};
+        final Bitmap[] current = {null};
+        Runnable show = () -> {
+            current[0] = null;
+            v.setImageBitmap(null);
+            int wanted = index[0];
+            photo(items.get(wanted), 1080, b -> {
+                if (wanted != index[0]) return;
+                current[0] = b;
+                v.setImageBitmap(b);
+            });
+        };
+        String[] labels = {"Pichla", "Wallpaper lagayein", "Agla"};
+        for (int i = 0; i < 3; i++) {
+            int step = i - 1;
+            Button button = new Button(this);
+            button.setText(labels[i]);
+            button.setOnClickListener(x -> {
+                if (step != 0) {
+                    index[0] = (index[0] + step + items.size()) % items.size();
+                    show.run();
+                } else if (current[0] != null) {
+                    set(current[0]);
+                }
+            });
+            bar.addView(button);
         }
-        screen(scroll(list));
-    }
-
-    void open(String[] item) {
-        photo(item, 1080, b -> {
-            FrameLayout frame = new FrameLayout(this);
-            ImageView v = new ImageView(this);
-            v.setImageBitmap(b);
-            v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            frame.addView(v);
-            Button set = new Button(this);
-            set.setText("Wallpaper lagayein");
-            set.setOnClickListener(x -> set(b));
-            frame.addView(set, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-            screen(frame);
-        });
-    }
-
+        show.run();
+        screen(frame);
+        }
     void set(Bitmap p) {
         DisplayMetrics m = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(m);
