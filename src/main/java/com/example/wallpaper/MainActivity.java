@@ -48,7 +48,23 @@ public class MainActivity extends Activity {
         setContentView(scroll(home));
         refresh();
     }
-
+    void checkUpdate() {
+        pool.execute(() -> {
+            try (Scanner s = new Scanner(new URL("https://api.github.com/repos/" + REPO + "/releases/latest").openStream(), "UTF-8")) {
+                JSONObject r = new JSONObject(s.useDelimiter("\\A").next());
+                int latest = Integer.parseInt(r.getString("tag_name").substring(1));
+                if (latest <= getPackageManager().getPackageInfo(getPackageName(), 0).versionCode) return;
+                String link = r.getJSONArray("assets").getJSONObject(0).getString("browser_download_url");
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("Naya update aaya hai")
+                        .setPositiveButton("Update karein", (d, i) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link))))
+                        .setNegativeButton("Baad mein", null)
+                        .show());
+            } catch (Exception e) {
+                // update check na ho to app chalta rahega
+            }
+        });
+    }
     void refresh() {
         home.removeAllViews();
         button(home, "⚙ Settings", v -> settings());
